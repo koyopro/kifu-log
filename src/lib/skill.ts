@@ -1,0 +1,130 @@
+// 解析結果（1手ごとの損失・一致）から推定棋力を出す。
+//
+// 換算表は暫定値。既知の段位の棋譜を解析して作り直す前提で、
+// ここだけ差し替えればグラフ全体に反映される。
+
+import type { Analysis, AnalysisEngine, MoveEval, Phase } from './types'
+
+/** 平均損失（目/手） → 段級位（rank.ts の尺度）。損失の昇順 */
+export const LOSS_TABLE: [number, number][] = [
+  [0.3, 9.5],
+  [0.45, 7.5],
+  [0.6, 5.5],
+  [0.8, 3.5],
+  [1.0, 2.0],
+  [1.2, 0.5],
+  [1.5, -2],
+  [1.9, -5],
+  [2.5, -9],
+  [3.3, -14],
+  [4.5, -19],
+]
+
+/** 軽量評価は損失をやや多めに見る想定の補正（目/手）。計測して更新する */
+export const ENGINE_LOSS_OFFSET: Record<AnalysisEngine, number> = { lite: 0, standard: 0 }
+
+/** これ以上の損失を「悪手」として数える（目） */
+export const BLUNDER_THRESHOLD = 5
+
+/** 自分の着手がこれ未満の局は参考値扱い（総手数でおよそ80手） */
+export const MIN_RELIABLE_MOVES = 40
+
+export const PHASE_RANGES: Record<Phase, [number, number]> = {
+  opening: [1, 80],
+  middle: [81, 150],
+  end: [151, Infinity],
+}
+export const PHASE_LABEL: Record<Phase, string> = { opening: '序盤', middle: '中盤', end: '終盤' }
+
+export function phaseOf(moveNumber: number): Phase {
+  if (moveNumber <= PHASE_RANGES.opening[1]) return 'opening'
+  if (moveNumber <= PHASE_RANGES.middle[1]) return 'middle'
+  return 'end'
+}
+
+function interp(table: [number, number][], x: number): number {
+  if (x <= table[0][0]) {
+    const [x0, y0] = table[0]
+    const [x1, y1] = table[1]
+    return y0 + ((y1 - y0) * (x - x0)) / (x1 - x0)
+  }
+  for (let i = 1; i < table.length; i++) {
+    const [x1, y1] = table[i]
+    if (x <= x1) {
+      const [x0, y0] = table[i - 1]
+      return y0 + ((y1 - y0) * (x - x0)) / (x1 - x0)
+    }
+  }
+  const [x0, y0] = table[table.length - 2]
+  const [x1, y1] = table[table.length - 1]
+  return y1 + ((y1 - y0) * (x - x1)) / (x1 - x0)
+}
+
+/** その段位で期待される上位3手一致率（暫定） */
+export function expectedTop3(rank: number): number {
+  return Math.min(0.85, Math.max(0.25, 0.55 + 0.025 * (rank - 1)))
+}
+
+export function estimateRank(avgLoss: number, top3Rate: number, engine: AnalysisEngine = 'lite'): number {
+  const loss = Math.max(0.05, avgLoss - ENGINE_LOSS_OFFSET[engine])
+  const base = interp(LOSS_TABLE, loss)
+  // 一致率が期待より高ければ少し上げる（10pt で +0.5段、最大 ±1段）
+  const adj = Math.max(-1, Math.min(1, (top3Rate - expectedTop3(base)) * 5))
+  const r = base + adj
+  return Math.round(Math.max(-29, Math.min(12, r)) * 10) / 10
+}
+
+export interface MoveStats {
+  n: number
+  avgLoss: number
+  totalLoss: number
+  top3Rate: number
+  blunders: number
+  est: number | null
+}
+
+export function statsOf(moves: MoveEval[], engine: AnalysisEngine): MoveStats {
+  const n = moves.length
+  if (n === 0) return { n, avgLoss: 0, totalLoss: 0, top3Rate: 0, blunders: 0, est: null }
+  const totalLoss = moves.reduce((t, m) => t + m.loss, 0)
+  const avgLoss = totalLoss / n
+  const top3Rate = moves.filter((m) => m.top3).length / n
+  const blunders = moves.filter((m) => m.loss >= BLUNDER_THRESHOLD).length
+  return { n, avgLoss, totalLoss, top3Rate, blunders, est: estimateRank(avgLoss, top3Rate, engine) }
+}
+
+export interface GameSkill {
+  all: MoveStats
+  phase: Record<Phase, MoveStats>
+  reliable: boolean
+  engine: AnalysisEngine
+}
+
+export function gameSkill(a: Analysis): GameSkill {
+  const by = (p: Phase) => a.moves.filter((m) => phaseOf(m.moveNumber) === p)
+  const all = statsOf(a.moves, a.engine)
+  return {
+    all,
+    phase: {
+      opening: statsOf(by('opening'), a.engine),
+      middle: statsOf(by('middle'), a.engine),
+      end: statsOf(by('end'), a.engine),
+    },
+    reliable: all.n >= MIN_RELIABLE_MOVES,
+    engine: a.engine,
+  }
+}
+
+/** 局数ベースの移動平均（null は飛ばす）。各点で直近 window 個の値の平均 */
+export function movingAverage(values: (number | null)[], window: number): (number | null)[] {
+  const out: (number | null)[] = []
+  const buf: number[] = []
+  for (const v of values) {
+    if (v != null) {
+      buf.push(v)
+      if (buf.length > window) buf.shift()
+    }
+    out.push(buf.length ? buf.reduce((t, x) => t + x, 0) / buf.length : null)
+  }
+  return out
+}
