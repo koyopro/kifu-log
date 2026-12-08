@@ -32,7 +32,7 @@ export function computeMoveEvals(
     out.push({
       moveNumber: k + 1,
       loss: Math.round(loss * 100) / 100,
-      top3: before.candidates.slice(0, 3).includes(m.coord),
+      top3: before.candidates.length ? before.candidates.slice(0, 3).includes(m.coord) : null,
       played: m.coord,
       best: before.candidates[0] ?? '',
     })

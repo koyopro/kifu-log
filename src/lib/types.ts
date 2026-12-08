@@ -39,7 +39,11 @@ export interface Game {
   /** 棋譜。手入力の対局では無いこともある */
   sgf?: string
   note?: string
+  /** スマート棋譜で記録した対局の編集URL（/e/:token）と閲覧URL（/s/:token） */
+  kifuEditUrl?: string
+  kifuShareUrl?: string
   createdAt: string
+  updatedAt?: string
 }
 
 export type Phase = 'opening' | 'middle' | 'end'
@@ -50,8 +54,8 @@ export interface MoveEval {
   moveNumber: number
   /** 最善手と比べた損失（目） */
   loss: number
-  /** AIの候補上位3手に入っていたか */
-  top3: boolean
+  /** AIの候補上位3手に入っていたか。候補手を出さない評価（policy の無いモデル）では null */
+  top3: boolean | null
   /** 打った手の座標 (SGF形式 "pd" など、パスは "") */
   played: string
   /** AIの最善手 */

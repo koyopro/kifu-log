@@ -1,36 +1,44 @@
 {
   "name": "goroku",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
-    "lint": "oxlint",
+    "dev:api": "tsx scripts/dev-api.ts",
+    "build": "vue-tsc -b && vite build",
+    "preview": "vite preview",
+    "type-check": "vue-tsc -b",
     "test": "vitest run",
-    "preview": "vite preview"
+    "test:db": "TEST_PG=1 vitest run tests/api",
+    "lint": "oxlint",
+    "dev:vercel": "npx vercel dev --listen 3000"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.2",
     "@simplewebauthn/browser": "^14.0.0",
     "@simplewebauthn/server": "^14.1.0",
     "dexie": "^4.4.7",
-    "dexie-react-hooks": "^4.4.0",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "onnxruntime-web": "^1.31.1",
+    "vue": "^3.5.47",
+    "vue-router": "^5.6.1"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",
     "@types/pg": "^8.23.1",
-    "@types/react": "^19.3.0",
-    "@types/react-dom": "^19.3.0",
     "@vercel/node": "^38.0.0",
-    "@vitejs/plugin-react": "^6.3.0",
+    "@vitejs/plugin-vue": "^6.1.1",
+    "@vue/tsconfig": "^0.9.1",
     "fake-indexeddb": "^6.2.9",
     "oxlint": "^1.94.0",
     "pg": "^8.23.1",
-    "typescript": "~7.0.2",
+    "tsx": "^4.23.15",
+    "typescript": "~6.0.2",
     "vite": "^8.4.0",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "vue-tsc": "^3.4.1"
+  },
+  "engines": {
+    "node": "24.x"
   }
 }

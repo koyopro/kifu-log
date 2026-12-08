@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { parseSgf, parseSgfCollection, gtpToCoord, coordToGtp } from '../sgf'
-import { parseRank, formatRank, fromOgsRanking } from '../rank'
-import { importSgfText, parseResult, detectSource } from '../importSgf'
-import { Board, boardAt, BLACK, EMPTY } from '../board'
-import { classifyTime, parseSgfTime } from '../timeClass'
-import { applyFilter, DEFAULT_FILTER } from '../filter'
-import { estimateRank, movingAverage, gameSkill } from '../skill'
-import { computeMoveEvals, positionsFromKataGo } from '../analysis'
-import { currentStreak, bestWinStreak, winLoss } from '../stats'
-import { gameFromOgs, parseTimeControl, syncOgs } from '../ogs'
-import { generateDemo } from '../demo'
-import type { Game } from '../types'
+import { parseSgf, parseSgfCollection, gtpToCoord, coordToGtp } from '../../src/lib/sgf'
+import { parseRank, formatRank, fromOgsRanking } from '../../src/lib/rank'
+import { importSgfText, parseResult, detectSource } from '../../src/lib/importSgf'
+import { Board, boardAt, BLACK, EMPTY } from '../../src/lib/board'
+import { classifyTime, parseSgfTime } from '../../src/lib/timeClass'
+import { applyFilter, DEFAULT_FILTER } from '../../src/lib/filter'
+import { estimateRank, movingAverage, gameSkill } from '../../src/lib/skill'
+import { computeMoveEvals, positionsFromKataGo } from '../../src/lib/analysis'
+import { currentStreak, bestWinStreak, winLoss } from '../../src/lib/stats'
+import { gameFromOgs, parseTimeControl, syncOgs } from '../../src/lib/ogs'
+import { generateDemo } from '../../src/lib/demo'
+import type { Game } from '../../src/lib/types'
 
 const SGF = `(;GM[1]FF[4]SZ[19]PB[yoshi]PW[rival]BR[3d]WR[4d]KM[6.5]RE[W+3.5]DT[2026-12-07]
 TM[600]OT[3x30 byo-yomi]RU[Japanese]PC[OGS: https://online-go.com/game/12345]
@@ -255,5 +255,44 @@ describe('demo', () => {
     const d = generateDemo(40, 3)
     expect(d.games).toHaveLength(40)
     expect(d.analyses.length).toBeGreaterThan(30)
+  })
+})
+
+import { gameFromKifuReturn, kifuLabNewUrl, parseKifuReturn } from '../../src/lib/kifuLab'
+
+describe('スマート棋譜との連携', () => {
+  it('開くURL', () => {
+    const u = new URL(
+      kifuLabNewUrl(
+        { date: '2026-12-08', myName: '吉田', myRank: '三段', opponentName: '田中', opponentRank: '四段', myColor: 'W', size: 19, handicap: 0, komi: '6.5' },
+        'https://kifulog.tsumego.jp/import/kifu-lab',
+        'r1',
+        'https://kifu.tsumego.jp',
+      ),
+    )
+    expect(u.pathname).toBe('/new')
+    expect(u.searchParams.get('pb')).toBe('田中')
+    expect(u.searchParams.get('pw')).toBe('吉田')
+    expect(u.searchParams.get('wr')).toBe('三段')
+    expect(u.searchParams.get('return')).toBe('https://kifulog.tsumego.jp/import/kifu-lab')
+    expect(u.searchParams.get('ref')).toBe('r1')
+  })
+  it('戻りを読んで取り込む', () => {
+    const sgf = '(;SZ[19]PB[田中]PW[吉田]RE[W+R]DT[2026-12-08];B[pd];W[dd])'
+    const hash = `#sgf=${encodeURIComponent(sgf)}&edit=${encodeURIComponent('https://kifu.tsumego.jp/e/abc')}&share=${encodeURIComponent('https://kifu.tsumego.jp/s/xyz')}&ref=r1`
+    const r = parseKifuReturn(hash)!
+    expect(r.edit).toBe('https://kifu.tsumego.jp/e/abc')
+    const g = gameFromKifuReturn(r, { ref: 'r1', myColor: 'W', myName: '吉田', timeClass: 'long', gameType: 'tournament', tags: ['大会'], createdAt: '' }, [])
+    if ('error' in g) throw new Error(g.error)
+    expect(g.id).toBe('real-r1')
+    expect(g.outcome).toBe('win')
+    expect(g.opponentName).toBe('田中')
+    expect(g.timeClass).toBe('long')
+    expect(g.tags).toEqual(['大会'])
+    expect(g.kifuShareUrl).toBe('https://kifu.tsumego.jp/s/xyz')
+  })
+  it('http の URL や sgf の無い戻りは受け取らない', () => {
+    expect(parseKifuReturn('#edit=x')).toBeNull()
+    expect(parseKifuReturn(`#sgf=x&edit=${encodeURIComponent('javascript:alert(1)')}`)!.edit).toBeUndefined()
   })
 })

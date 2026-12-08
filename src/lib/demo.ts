@@ -73,10 +73,10 @@ export function generateDemo(count = 420, seed = 11): { games: Game[]; analyses:
     const trueSkill = 1.6 + 1.6 * progress + 0.3 * Math.sin(i / 25)
     const [opp, source, oppRank] = OPPONENTS[Math.floor(rnd() * OPPONENTS.length)]
     const tc: TimeClass = source === 'real' ? 'normal' : rnd() < 0.6 ? 'fast' : rnd() < 0.9 ? 'normal' : 'long'
-    const perf = trueSkill + (tc === 'fast' ? -0.5 : 0.3) + (rnd() + rnd() + rnd() - 1.5) * 1.1
+    const perf = trueSkill + (tc === 'fast' ? -0.5 : 0.3) + (rnd() + rnd() + rnd() - 1.5) * 0.6
     const board = rnd() < 0.92 ? 19 : rnd() < 0.5 ? 13 : 9
     const myColor: Color = rnd() < 0.5 ? 'B' : 'W'
-    const winP = 1 / (1 + Math.exp(-(perf - oppRank) * 0.9))
+    const winP = 1 / (1 + Math.exp(-(perf - oppRank + 0.6) * 0.9))
     const win = rnd() < winP
     const nMoves = board === 19 ? Math.floor(60 + rnd() * 240) : Math.floor(30 + rnd() * 70)
     const moves = randomMoves(board, nMoves, rnd)
@@ -147,6 +147,12 @@ export function generateDemo(count = 420, seed = 11): { games: Game[]; analyses:
           }),
       })
     }
+  }
+  // 最後の対局が2時間前になるようにずらす
+  const shift = now - 2 * 3600e3 - new Date(games[games.length - 1].playedAt).getTime()
+  for (const g of games) {
+    g.playedAt = new Date(new Date(g.playedAt).getTime() + shift).toISOString()
+    g.createdAt = g.playedAt
   }
   return { games, analyses }
 }

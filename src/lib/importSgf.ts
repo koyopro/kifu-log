@@ -109,7 +109,7 @@ export function gameFromParsed(p: ParsedSgf, opts: ImportOptions, originalText?:
   return {
     ok: true,
     game: {
-      id: crypto.randomUUID(),
+      id: stableGameId(source, sourceId),
       source,
       sourceId,
       playedAt: parseDate(first(p, 'DT')),
@@ -134,6 +134,27 @@ export function gameFromParsed(p: ParsedSgf, opts: ImportOptions, originalText?:
       createdAt: new Date().toISOString(),
     },
   }
+}
+
+/**
+ * 対局場とその対局IDから決まるID。別の端末で同じ棋譜を取り込んでも同じ行になり、同期で重複しない
+ */
+export function stableGameId(source: Source, sourceId: string | undefined): string {
+  if (!sourceId) return crypto.randomUUID()
+  if (/^[A-Za-z0-9_-]{1,40}$/.test(sourceId)) return `${source}-${sourceId}`
+  return `${source}-h${fnv1a64(sourceId)}`
+}
+
+/** 64bit FNV-1a（16進16桁）。暗号用ではなく、取り込みの重複判定用 */
+export function fnv1a64(s: string): string {
+  let h = 0xcbf29ce484222325n
+  const prime = 0x100000001b3n
+  const bytes = new TextEncoder().encode(s)
+  for (const b of bytes) {
+    h ^= BigInt(b)
+    h = (h * prime) & 0xffffffffffffffffn
+  }
+  return h.toString(16).padStart(16, '0')
 }
 
 function sourceIdFromSgf(p: ParsedSgf, source: Source): string | undefined {

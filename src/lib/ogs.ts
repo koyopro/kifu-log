@@ -120,6 +120,7 @@ export function gameFromOgs(item: OgsGameListItem, sgf: string, myPlayerId: numb
   const oppLost = myColor === 'B' ? item.white_lost : item.black_lost
   return {
     ...g,
+    id: `ogs-${item.id}`,
     sourceId: String(item.id),
     playedAt: item.ended ?? item.started ?? g.playedAt,
     boardSize: item.width === item.height ? item.width : g.boardSize,

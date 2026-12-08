@@ -65,11 +65,11 @@ export function expectedTop3(rank: number): number {
   return Math.min(0.85, Math.max(0.25, 0.55 + 0.025 * (rank - 1)))
 }
 
-export function estimateRank(avgLoss: number, top3Rate: number, engine: AnalysisEngine = 'lite'): number {
+export function estimateRank(avgLoss: number, top3Rate: number | null, engine: AnalysisEngine = 'lite'): number {
   const loss = Math.max(0.05, avgLoss - ENGINE_LOSS_OFFSET[engine])
   const base = interp(LOSS_TABLE, loss)
-  // 一致率が期待より高ければ少し上げる（10pt で +0.5段、最大 ±1段）
-  const adj = Math.max(-1, Math.min(1, (top3Rate - expectedTop3(base)) * 5))
+  // 一致率が期待より高ければ少し上げる（10pt で +0.5段、最大 ±1段）。一致率が無ければ損失だけで決める
+  const adj = top3Rate == null ? 0 : Math.max(-1, Math.min(1, (top3Rate - expectedTop3(base)) * 5))
   const r = base + adj
   return Math.round(Math.max(-29, Math.min(12, r)) * 10) / 10
 }
@@ -78,17 +78,19 @@ export interface MoveStats {
   n: number
   avgLoss: number
   totalLoss: number
-  top3Rate: number
+  /** 候補手が無い評価では null */
+  top3Rate: number | null
   blunders: number
   est: number | null
 }
 
 export function statsOf(moves: MoveEval[], engine: AnalysisEngine): MoveStats {
   const n = moves.length
-  if (n === 0) return { n, avgLoss: 0, totalLoss: 0, top3Rate: 0, blunders: 0, est: null }
+  if (n === 0) return { n, avgLoss: 0, totalLoss: 0, top3Rate: null, blunders: 0, est: null }
   const totalLoss = moves.reduce((t, m) => t + m.loss, 0)
   const avgLoss = totalLoss / n
-  const top3Rate = moves.filter((m) => m.top3).length / n
+  const known = moves.filter((m) => m.top3 != null)
+  const top3Rate = known.length ? known.filter((m) => m.top3).length / known.length : null
   const blunders = moves.filter((m) => m.loss >= BLUNDER_THRESHOLD).length
   return { n, avgLoss, totalLoss, top3Rate, blunders, est: estimateRank(avgLoss, top3Rate, engine) }
 }

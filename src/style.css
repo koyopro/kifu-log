@@ -69,3 +69,26 @@ tr.click{cursor:pointer}tr.click:hover td{background:#faf7f0}
 .empty{padding:40px;text-align:center;color:var(--sub);line-height:1.9}
 .tip{position:absolute;pointer-events:none;background:#fff;border:1px solid #d8d0bf;border-radius:6px;padding:6px 10px;font-size:11px;box-shadow:0 2px 8px rgba(0,0,0,.1);white-space:nowrap;z-index:5}
 .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--dark);color:#fff;padding:10px 18px;border-radius:8px;z-index:60}
+.nowrap{white-space:nowrap}
+.res-text{font-size:11px;color:var(--mute);margin-left:4px}
+.small{font-size:12px}
+.link{background:none;border:0;text-decoration:underline;margin-right:10px;font-size:12px;color:inherit;cursor:pointer}
+.inp.dark{background:var(--dark);color:#fff;border-color:var(--dark)}
+.wrap-row{flex-wrap:wrap}
+.hr{height:1px;background:#efe9dc;margin:10px -18px}
+.detail{background:#faf7f0;border:1px solid #efe9dc;border-radius:8px;margin-top:10px;padding:8px 12px 10px}
+.badge{background:var(--gold);color:#fff;border-radius:8px;padding:0 6px;margin-left:4px}
+.grid8{display:grid;grid-template-columns:repeat(8,1fr);gap:8px}
+.side-stat .k{color:var(--sub);font-size:12px}
+.codes{display:grid;grid-template-columns:repeat(2,1fr);gap:6px 18px;font-family:ui-monospace,Menlo,monospace;font-size:15px;background:#faf7f0;border:1px solid var(--line);border-radius:8px;padding:12px 16px}
+.center-card{max-width:480px;margin:60px auto;display:flex;flex-direction:column;gap:14px}
+.error{color:var(--loss);font-size:12px}
+.progress{height:6px;border-radius:3px;background:#efe9dc;overflow:hidden}.progress>div{height:100%;background:var(--gold)}
+.avatar{width:32px;height:32px;border-radius:50%;background:#6c8b8f;display:flex;align-items:center;justify-content:center;font-weight:bold;color:#fff;border:0}
+.menu{position:absolute;right:0;top:40px;background:#fff;color:var(--ink);border:1px solid #d8d0bf;border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.12);padding:6px;min-width:180px;display:flex;flex-direction:column;z-index:40}
+.menu a,.menu button{padding:8px 10px;text-align:left;background:none;border:0;text-decoration:none;border-radius:4px;font-size:13px}
+.menu a:hover,.menu button:hover{background:#f4f1ea}
+.offline{background:#fbf5e8;border-bottom:1px solid var(--gold);padding:6px 28px;font-size:12px}
+.logo-big{font-size:24px;font-weight:bold;letter-spacing:2px;display:flex;align-items:center;gap:10px;justify-content:center}
+.logo-big i{width:22px;height:22px;border-radius:50%;background:#111;border:3px solid var(--line);display:inline-block}
+.logo{color:var(--bg)}
