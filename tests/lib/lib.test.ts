@@ -5,7 +5,7 @@ import { importSgfText, parseResult, detectSource } from '../../src/lib/importSg
 import { Board, boardAt, BLACK, EMPTY } from '../../src/lib/board'
 import { classifyTime, parseSgfTime } from '../../src/lib/timeClass'
 import { applyFilter, DEFAULT_FILTER } from '../../src/lib/filter'
-import { AGREEMENT_TABLE, estimateRank, movingAverage, gameSkill, rankFromAgreement } from '../../src/lib/skill'
+import { AGREEMENT_TABLE, estimateRank, formatEst, movingAverage, gameSkill, rankFromAgreement } from '../../src/lib/skill'
 import { computeMoveEvals, positionsFromKataGo } from '../../src/lib/analysis'
 import { compareToUsual, currentStreak, bestWinStreak, formatUsualDiff, winLoss } from '../../src/lib/stats'
 import type { Analysis } from '../../src/lib/types'
@@ -152,8 +152,8 @@ describe('skill', () => {
   })
   it('AI一致度（policy の確率）があればそちらで推定し、ぶれ幅も出す', () => {
     for (const [x, r] of AGREEMENT_TABLE) expect(rankFromAgreement(x)).toBeCloseTo(r, 5)
-    const moves = Array.from({ length: 80 }, (_, i) => ({
-      moveNumber: i * 2 + 1, loss: 0.5, top3: true, played: '', best: '', prior: i % 2 ? 0.4 : 0.05, ...(i > 70 ? { decided: true } : {}),
+    const moves = Array.from({ length: 100 }, (_, i) => ({
+      moveNumber: i * 2 + 1, loss: 0.5, top3: true, played: '', best: '', prior: i % 2 ? 0.4 : 0.05, ...(i > 90 ? { decided: true } : {}),
     }))
     const s = gameSkill({ gameId: 'x', engine: 'lite', analyzedAt: '', moves })
     expect(s.all.basis).toBe('agreement')
@@ -163,6 +163,23 @@ describe('skill', () => {
     const [lo, hi] = s.all.estRange!
     expect(lo).toBeLessThan(s.all.est!)
     expect(hi).toBeGreaterThan(s.all.est!)
+    expect(s.all.counted).toBe(90)
+    expect(s.reliable).toBe(true)
+  })
+  it('数えた手が50手未満なら判定不能、80手未満なら参考値', () => {
+    const game = (k: number) => gameSkill({
+      gameId: 'x', engine: 'lite', analyzedAt: '',
+      moves: Array.from({ length: k + 1 }, (_, i) => ({ moveNumber: i * 2 + 1, loss: 0.5, top3: true, played: '', best: '', prior: 0.2 })),
+    })
+    const short = game(49)
+    expect(short.all.est).toBeNull()
+    expect(short.all.estRange).toBeNull()
+    expect(formatEst(short.all)).toBe('判定不能')
+    expect(short.reliable).toBe(false)
+    const mid = game(60)
+    expect(mid.all.est).not.toBeNull()
+    expect(mid.reliable).toBe(false)
+    expect(game(80).reliable).toBe(true)
   })
 })
 
@@ -227,7 +244,7 @@ describe('filter & stats', () => {
     const gs = Array.from({ length: 8 }, (_, i) => mk(i))
     const an = (id: string, prior: number): Analysis => ({
       gameId: id, engine: 'lite', analyzedAt: '',
-      moves: Array.from({ length: 60 }, (_, k) => ({ moveNumber: k * 2 + 2, loss: 0.5, top3: true, played: '', best: '', prior })),
+      moves: Array.from({ length: 90 }, (_, k) => ({ moveNumber: k * 2 + 2, loss: 0.5, top3: true, played: '', best: '', prior })),
     })
     const analyses = new Map(gs.map((g, i) => [g.id, an(g.id, i === 7 ? 0.05 : 0.15)]))
     const u = compareToUsual('7', gs, analyses)!

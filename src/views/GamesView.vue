@@ -6,8 +6,8 @@ import SourceTag from '../components/SourceTag.vue'
 import StoneLabel from '../components/StoneLabel.vue'
 import { useAnalyses, useGames, useGlobalIndex } from '../composables/data'
 import { fmtDate } from '../composables/ui'
-import { formatRank, formatRankShort } from '../lib/rank'
-import { gameSkill } from '../lib/skill'
+import { formatRankShort } from '../lib/rank'
+import { formatEst, gameSkill } from '../lib/skill'
 import { TIME_CLASS_LABEL } from '../lib/types'
 
 const props = defineProps<{ q?: string }>()
@@ -57,7 +57,7 @@ const shown = computed(() =>
             <td><ResultBadge :game="g" /></td>
             <td>{{ g.boardSize }}</td>
             <td>{{ TIME_CLASS_LABEL[g.timeClass] }}</td>
-            <td><b :style="{ opacity: s && !s.reliable ? 0.5 : 1 }">{{ s ? formatRank(s.all.est) : '—' }}</b></td>
+            <td><b :style="{ opacity: s && !s.reliable ? 0.5 : 1 }">{{ s ? formatEst(s.all) : '—' }}</b></td>
             <td>{{ g.moveCount }}</td>
             <td><span v-for="t in g.tags" :key="t" class="chip">{{ t }}</span></td>
           </tr>

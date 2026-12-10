@@ -7,6 +7,7 @@
 // - 平均損失（policy の無い古い解析・PC の解析）: LOSS_TABLE（暫定値）で段級位にする
 
 import type { Analysis, AnalysisEngine, MoveEval, Phase } from './types'
+import { formatRank } from './rank'
 
 /**
  * AI一致度（実戦の手の log p の平均） → 段級位。一致度の昇順。
@@ -50,8 +51,16 @@ export const ENGINE_LOSS_OFFSET: Record<AnalysisEngine, number> = { lite: 0, sta
 /** これ以上の損失を「悪手」として数える（目） */
 export const BLUNDER_THRESHOLD = 5
 
-/** 自分の着手がこれ未満の局は参考値扱い（総手数でおよそ80手） */
-export const MIN_RELIABLE_MOVES = 40
+/**
+ * AI一致度で数えた手（自分の手。一手目と勝負がついた後は除く）がこれ未満なら判定不能（総手数でおよそ100手）。
+ * 野狐の棋譜を途中で切って試すと、50手未満では「誰でも中央値の棋力と答える」より外れが大きかった（スマート棋譜と同じ基準）
+ */
+export const MIN_RATED_MOVES = 50
+/** 序盤・中盤・終盤それぞれの判定に要る手数 */
+export const MIN_PHASE_MOVES = 30
+
+/** 数えた手がこれ未満の局は参考値扱い（総手数でおよそ160手）。80手で平均誤差は4段強まで下がる */
+export const MIN_RELIABLE_MOVES = 80
 
 export const PHASE_RANGES: Record<Phase, [number, number]> = {
   opening: [1, 80],
@@ -114,6 +123,8 @@ export interface MoveStats {
   est: number | null
   /** est の出し方（AI一致度 / 平均損失） */
   basis: 'agreement' | 'loss'
+  /** 推定に使った手数（AI一致度では一手目と勝負がついた後を除いた数） */
+  counted: number
   /** AI一致度（log p の平均）。policy の無い解析では null */
   agreement: number | null
   /**
@@ -123,9 +134,9 @@ export interface MoveStats {
   estRange: [number, number] | null
 }
 
-export function statsOf(moves: MoveEval[], engine: AnalysisEngine): MoveStats {
+export function statsOf(moves: MoveEval[], engine: AnalysisEngine, minRated = MIN_RATED_MOVES): MoveStats {
   const n = moves.length
-  if (n === 0) return { n, avgLoss: 0, totalLoss: 0, top3Rate: null, blunders: 0, est: null, basis: 'loss', agreement: null, estRange: null }
+  if (n === 0) return { n, avgLoss: 0, totalLoss: 0, top3Rate: null, blunders: 0, est: null, basis: 'loss', counted: 0, agreement: null, estRange: null }
   const totalLoss = moves.reduce((t, m) => t + m.loss, 0)
   const avgLoss = totalLoss / n
   const known = moves.filter((m) => m.top3 != null)
@@ -139,16 +150,18 @@ export function statsOf(moves: MoveEval[], engine: AnalysisEngine): MoveStats {
       const agreement = logs.reduce((t, x) => t + x, 0) / logs.length
       const k = logs.length
       const se = k > 1 ? Math.sqrt(logs.reduce((t, x) => t + (x - agreement) ** 2, 0) / (k - 1) / k) : 0
+      const rated = k >= minRated
       return {
         n, avgLoss, totalLoss, top3Rate, blunders,
-        est: rankFromAgreement(agreement),
+        est: rated ? rankFromAgreement(agreement) : null,
         basis: 'agreement',
+        counted: k,
         agreement,
-        estRange: [rankFromAgreement(agreement - se), rankFromAgreement(agreement + se)],
+        estRange: rated ? [rankFromAgreement(agreement - se), rankFromAgreement(agreement + se)] : null,
       }
     }
   }
-  return { n, avgLoss, totalLoss, top3Rate, blunders, est: estimateRank(avgLoss, top3Rate, engine), basis: 'loss', agreement: null, estRange: null }
+  return { n, avgLoss, totalLoss, top3Rate, blunders, est: estimateRank(avgLoss, top3Rate, engine), basis: 'loss', counted: n, agreement: null, estRange: null }
 }
 
 export interface GameSkill {
@@ -164,11 +177,11 @@ export function gameSkill(a: Analysis): GameSkill {
   return {
     all,
     phase: {
-      opening: statsOf(by('opening'), a.engine),
-      middle: statsOf(by('middle'), a.engine),
-      end: statsOf(by('end'), a.engine),
+      opening: statsOf(by('opening'), a.engine, MIN_PHASE_MOVES),
+      middle: statsOf(by('middle'), a.engine, MIN_PHASE_MOVES),
+      end: statsOf(by('end'), a.engine, MIN_PHASE_MOVES),
     },
-    reliable: all.n >= MIN_RELIABLE_MOVES,
+    reliable: all.est != null && all.counted >= MIN_RELIABLE_MOVES,
     engine: a.engine,
   }
 }
@@ -185,4 +198,9 @@ export function movingAverage(values: (number | null)[], window: number): (numbe
     out.push(buf.length ? buf.reduce((t, x) => t + x, 0) / buf.length : null)
   }
   return out
+}
+
+/** 推定棋力の表示。手数が足りず AI一致度で判定しなかった局は「判定不能」 */
+export function formatEst(s: MoveStats): string {
+  return s.est == null && s.basis === 'agreement' ? '判定不能' : formatRank(s.est)
 }

@@ -15,7 +15,7 @@ import { useAccounts, useAnalyses, useCurrentFilter, useGames, useGlobalIndex } 
 import { ago, fmtDate, pct } from '../composables/ui'
 import { applyFilter } from '../lib/filter'
 import { formatRank, formatRankShort } from '../lib/rank'
-import { gameSkill, PHASE_LABEL } from '../lib/skill'
+import { formatEst, gameSkill, PHASE_LABEL } from '../lib/skill'
 import {
   compareToUsual,
   formatUsualDiff,
@@ -302,7 +302,7 @@ const bestMonth = computed(() => (best.value.endedAt ? `（${new Date(best.value
               <td><StoneLabel :color="g.myColor" /></td>
               <td><ResultBadge :game="g" /></td>
               <td>
-                <b :style="{ opacity: s && !s.reliable ? 0.5 : 1 }">{{ s ? formatRank(s.all.est) : '—' }}</b>
+                <b :style="{ opacity: s && !s.reliable ? 0.5 : 1 }">{{ s ? formatEst(s.all) : '—' }}</b>
                 <div v-if="u" class="small" :style="{ color: u.diff >= 0.5 ? '#2f8a5b' : u.diff <= -0.5 ? '#c2473a' : '#999' }" title="この対局より前の直近20局の推定の平均と比べて">
                   普段より{{ formatUsualDiff(u.diff) === '普段どおり' ? ' ±0' : formatUsualDiff(u.diff) }}
                 </div>

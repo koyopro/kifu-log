@@ -15,7 +15,7 @@ import { boardAt } from '../lib/board'
 import { canAnalyze } from '../lib/browserAnalysis'
 import { db, deleteGame, updateGame } from '../lib/db'
 import { formatRank, formatRankShort } from '../lib/rank'
-import { BLUNDER_THRESHOLD, gameSkill, PHASE_LABEL } from '../lib/skill'
+import { BLUNDER_THRESHOLD, formatEst, gameSkill, MIN_RATED_MOVES, PHASE_LABEL } from '../lib/skill'
 import { coordToGtp, parseSgf } from '../lib/sgf'
 import { END_REASON_LABEL, GAME_TYPE_LABEL, RULES_LABEL, TIME_CLASS_LABEL, type GameType, type Outcome, type Phase, type TimeClass } from '../lib/types'
 
@@ -139,7 +139,7 @@ const OUTCOME: Record<Outcome, string> = { win: '勝ち', loss: '負け', draw: 
             <div>
               <div class="muted small">この局の出来（推定棋力）</div>
               <div style="font-size: 26px; font-weight: bold">
-                {{ formatRank(skill.all.est) }}<span v-if="!skill.reliable" style="font-size: 12px; color: #aaa"> 参考値</span>
+                <span :title="skill.all.est == null && skill.all.basis === 'agreement' ? `数えた手が${skill.all.counted}手で、判定に要る${MIN_RATED_MOVES}手に足りません（一手目と勝負がついた後の手は数えません）` : ''">{{ formatEst(skill.all) }}</span><span v-if="!skill.reliable && skill.all.est != null" style="font-size: 12px; color: #aaa"> 参考値</span>
                 <span v-if="skill.all.estRange" class="muted" style="font-size: 12px; font-weight: normal" title="1局の手数から見込まれるぶれ幅">（{{ rangeText(skill.all.estRange) }}）</span>
               </div>
               <div v-if="usual" class="small" :title="`この対局より前の${usual.count}局の推定の平均と比べています`">
@@ -156,7 +156,7 @@ const OUTCOME: Record<Outcome, string> = { win: '勝ち', loss: '負け', draw: 
               <template v-for="p in phases" :key="p">
                 <tr v-if="skill.phase[p].n">
                   <td>{{ PHASE_LABEL[p] }}</td>
-                  <td>{{ formatRank(skill.phase[p].est) }}</td>
+                  <td>{{ formatEst(skill.phase[p]) }}</td>
                   <td class="muted">{{ skill.phase[p].avgLoss.toFixed(2) }}目/手</td>
                   <td class="muted">{{ skill.phase[p].n }}手</td>
                 </tr>
