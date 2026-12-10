@@ -60,6 +60,13 @@ export interface MoveEval {
   played: string
   /** AIの最善手 */
   best: string
+  /**
+   * 打つ前の局面で、AI（policy）がこの手を次の一手として挙げた確率。
+   * policy を出す評価（ブラウザの軽量評価）だけ。棋力の推定（AI一致度）に使う
+   */
+  prior?: number
+  /** 打つ前の局面で、どちらかが大きくリードしていて勝負がついていたか（棋力の推定から外す） */
+  decided?: boolean
 }
 
 export type AnalysisEngine = 'lite' | 'standard'

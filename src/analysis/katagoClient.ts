@@ -60,11 +60,12 @@ export function onModelProgress(f: (p: LoadProgress) => void): () => void {
  * symmetries は盤を回転・反転して平均を取る通り数（1〜8）。計算時間はほぼこの数に比例する。
  * 形勢判断（1 局面の死活・地の判定）は精度を取って 8 通り、評価値グラフ（数百局面の目数だけ）は
  * 速さを取って 1 通りにしている。
+ * policy なら次の一手の確率（NetEvaluation.policy）も返す（AI候補手）。
  */
-export function evaluateWithKatago(request: FeatureRequest, symmetries = 8): Promise<NetEvaluation> {
+export function evaluateWithKatago(request: FeatureRequest, symmetries = 8, policy = false): Promise<NetEvaluation> {
   const id = nextId++
   return new Promise((resolve, reject) => {
     pending.set(id, { resolve, reject })
-    getWorker().postMessage({ type: 'evaluate', id, request, modelUrl: `/${KATAGO_MODEL.path}`, symmetries })
+    getWorker().postMessage({ type: 'evaluate', id, request, modelUrl: `/${KATAGO_MODEL.path}`, symmetries, policy })
   })
 }

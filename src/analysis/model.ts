@@ -9,6 +9,6 @@
  */
 export const KATAGO_MODEL = {
   /** public/ の下のパス（= 配信する URL のパス） */
-  path: 'models/katago-b10c128-fp16.onnx',
+  path: 'models/katago-b10c128-policy-fp16.onnx',
   name: 'KataGo b10c128（kata1-b10c128-s1141046784-d204142634）',
 } as const

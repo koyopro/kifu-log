@@ -5,9 +5,10 @@ import { importSgfText, parseResult, detectSource } from '../../src/lib/importSg
 import { Board, boardAt, BLACK, EMPTY } from '../../src/lib/board'
 import { classifyTime, parseSgfTime } from '../../src/lib/timeClass'
 import { applyFilter, DEFAULT_FILTER } from '../../src/lib/filter'
-import { estimateRank, movingAverage, gameSkill } from '../../src/lib/skill'
+import { AGREEMENT_TABLE, estimateRank, movingAverage, gameSkill, rankFromAgreement } from '../../src/lib/skill'
 import { computeMoveEvals, positionsFromKataGo } from '../../src/lib/analysis'
-import { currentStreak, bestWinStreak, winLoss } from '../../src/lib/stats'
+import { compareToUsual, currentStreak, bestWinStreak, formatUsualDiff, winLoss } from '../../src/lib/stats'
+import type { Analysis } from '../../src/lib/types'
 import { gameFromOgs, parseTimeControl, syncOgs } from '../../src/lib/ogs'
 import { generateDemo } from '../../src/lib/demo'
 import type { Game } from '../../src/lib/types'
@@ -146,6 +147,22 @@ describe('skill', () => {
     expect(s.phase.middle.avgLoss).toBe(3)
     expect(s.all.blunders).toBe(1)
     expect(s.reliable).toBe(false)
+    expect(s.all.basis).toBe('loss')
+    expect(s.all.estRange).toBeNull()
+  })
+  it('AI一致度（policy の確率）があればそちらで推定し、ぶれ幅も出す', () => {
+    for (const [x, r] of AGREEMENT_TABLE) expect(rankFromAgreement(x)).toBeCloseTo(r, 5)
+    const moves = Array.from({ length: 80 }, (_, i) => ({
+      moveNumber: i * 2 + 1, loss: 0.5, top3: true, played: '', best: '', prior: i % 2 ? 0.4 : 0.05, ...(i > 70 ? { decided: true } : {}),
+    }))
+    const s = gameSkill({ gameId: 'x', engine: 'lite', analyzedAt: '', moves })
+    expect(s.all.basis).toBe('agreement')
+    // 一手目と勝負がついた後の手は数えない
+    const counted = moves.filter((m) => m.moveNumber > 1 && !m.decided)
+    expect(s.all.agreement).toBeCloseTo(counted.reduce((t, m) => t + Math.log(m.prior), 0) / counted.length, 6)
+    const [lo, hi] = s.all.estRange!
+    expect(lo).toBeLessThan(s.all.est!)
+    expect(hi).toBeGreaterThan(s.all.est!)
   })
 })
 
@@ -205,6 +222,22 @@ describe('filter & stats', () => {
   it('タグ除外', () => {
     const gs = [mk(1, { tags: ['指導碁'] }), mk(2)]
     expect(applyFilter(gs, { ...DEFAULT_FILTER, excludeTags: ['指導碁'] }).games).toHaveLength(1)
+  })
+  it('普段（それより前の直近の推定の平均）と比べる', () => {
+    const gs = Array.from({ length: 8 }, (_, i) => mk(i))
+    const an = (id: string, prior: number): Analysis => ({
+      gameId: id, engine: 'lite', analyzedAt: '',
+      moves: Array.from({ length: 60 }, (_, k) => ({ moveNumber: k * 2 + 2, loss: 0.5, top3: true, played: '', best: '', prior })),
+    })
+    const analyses = new Map(gs.map((g, i) => [g.id, an(g.id, i === 7 ? 0.05 : 0.15)]))
+    const u = compareToUsual('7', gs, analyses)!
+    expect(u.count).toBe(7)
+    expect(u.usual).toBeCloseTo(rankFromAgreement(Math.log(0.15)), 5)
+    expect(u.diff).toBeLessThan(0)
+    expect(formatUsualDiff(u.diff)).toMatch(/段下$/)
+    expect(formatUsualDiff(0.2)).toBe('普段どおり')
+    // 前の対局が少なければ出さない
+    expect(compareToUsual('3', gs, analyses)).toBeNull()
   })
   it('連勝', () => {
     const gs = [mk(0, { outcome: 'loss' }), mk(1, { outcome: 'win' }), mk(2, { outcome: 'win' })]

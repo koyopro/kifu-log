@@ -1,9 +1,33 @@
 // 解析結果（1手ごとの損失・一致）から推定棋力を出す。
 //
-// 換算表は暫定値。既知の段位の棋譜を解析して作り直す前提で、
-// ここだけ差し替えればグラフ全体に反映される。
+// 推定は 2 通り:
+// - AI一致度（policy を出すブラウザの軽量評価）: 打った手を AI が次の一手として挙げた確率 p の log の平均を、
+//   AGREEMENT_TABLE で段級位にする。スマート棋譜（koyopro/kifu-lab の src/analysis/skillEstimate.ts）と同じ測り方・同じ表で、
+//   野狐囲碁の 325 局で作ったもの（1 局の誤差は平均 4.4 段、10 局の平均で 1.7 段）
+// - 平均損失（policy の無い古い解析・PC の解析）: LOSS_TABLE（暫定値）で段級位にする
 
 import type { Analysis, AnalysisEngine, MoveEval, Phase } from './types'
+
+/**
+ * AI一致度（実戦の手の log p の平均） → 段級位。一致度の昇順。
+ * スマート棋譜の AGREEMENT_TABLE と同じ値（野狐囲碁の段級位の基準）。変えるときは両方そろえる
+ */
+export const AGREEMENT_TABLE: [number, number][] = [
+  [-3.287, -14],
+  [-2.666, -7.5],
+  [-2.478, -3],
+  [-2.396, -1],
+  [-2.306, 0],
+  [-2.196, 1],
+  [-2.03, 5],
+  [-2.002, 6],
+  [-1.849, 7],
+  [-1.841, 8],
+  [-1.728, 9],
+]
+
+/** AI一致度で、確率の下限（AI がまったく考えなかった手 1 つで平均が大きく崩れないように） */
+export const PRIOR_FLOOR = 1e-3
 
 /** 平均損失（目/手） → 段級位（rank.ts の尺度）。損失の昇順 */
 export const LOSS_TABLE: [number, number][] = [
@@ -74,6 +98,12 @@ export function estimateRank(avgLoss: number, top3Rate: number | null, engine: A
   return Math.round(Math.max(-29, Math.min(12, r)) * 10) / 10
 }
 
+/** AI一致度（log p の平均）から段級位（0.1 段単位に丸める） */
+export function rankFromAgreement(agreement: number): number {
+  const r = interp(AGREEMENT_TABLE, agreement)
+  return Math.round(Math.max(-29, Math.min(12, r)) * 10) / 10
+}
+
 export interface MoveStats {
   n: number
   avgLoss: number
@@ -82,17 +112,43 @@ export interface MoveStats {
   top3Rate: number | null
   blunders: number
   est: number | null
+  /** est の出し方（AI一致度 / 平均損失） */
+  basis: 'agreement' | 'loss'
+  /** AI一致度（log p の平均）。policy の無い解析では null */
+  agreement: number | null
+  /**
+   * 推定のぶれ幅（段級位の下限・上限）。AI一致度の平均の標準誤差（手ごとのばらつき / √手数）ぶん上下させた値。
+   * 1 局 90 手ほどで ±2〜3 段。AI一致度で推定していなければ null
+   */
+  estRange: [number, number] | null
 }
 
 export function statsOf(moves: MoveEval[], engine: AnalysisEngine): MoveStats {
   const n = moves.length
-  if (n === 0) return { n, avgLoss: 0, totalLoss: 0, top3Rate: null, blunders: 0, est: null }
+  if (n === 0) return { n, avgLoss: 0, totalLoss: 0, top3Rate: null, blunders: 0, est: null, basis: 'loss', agreement: null, estRange: null }
   const totalLoss = moves.reduce((t, m) => t + m.loss, 0)
   const avgLoss = totalLoss / n
   const known = moves.filter((m) => m.top3 != null)
   const top3Rate = known.length ? known.filter((m) => m.top3).length / known.length : null
   const blunders = moves.filter((m) => m.loss >= BLUNDER_THRESHOLD).length
-  return { n, avgLoss, totalLoss, top3Rate, blunders, est: estimateRank(avgLoss, top3Rate, engine) }
+  // AI一致度: 一手目と、勝負がついた後の手は数えない（換算表を作ったときと同じ）
+  const withPrior = moves.filter((m) => m.prior != null)
+  if (withPrior.length === n) {
+    const logs = moves.filter((m) => m.moveNumber > 1 && !m.decided).map((m) => Math.log(Math.max(PRIOR_FLOOR, m.prior!)))
+    if (logs.length) {
+      const agreement = logs.reduce((t, x) => t + x, 0) / logs.length
+      const k = logs.length
+      const se = k > 1 ? Math.sqrt(logs.reduce((t, x) => t + (x - agreement) ** 2, 0) / (k - 1) / k) : 0
+      return {
+        n, avgLoss, totalLoss, top3Rate, blunders,
+        est: rankFromAgreement(agreement),
+        basis: 'agreement',
+        agreement,
+        estRange: [rankFromAgreement(agreement - se), rankFromAgreement(agreement + se)],
+      }
+    }
+  }
+  return { n, avgLoss, totalLoss, top3Rate, blunders, est: estimateRank(avgLoss, top3Rate, engine), basis: 'loss', agreement: null, estRange: null }
 }
 
 export interface GameSkill {

@@ -8,6 +8,8 @@ import SourceTag from '../components/SourceTag.vue'
 import StoneLabel from '../components/StoneLabel.vue'
 import { analyzer, enqueue } from '../composables/analyzer'
 import { useLive } from '../composables/live'
+import { useAnalyses, useGames } from '../composables/data'
+import { compareToUsual, formatUsualDiff } from '../lib/stats'
 import { fmtDate, toast } from '../composables/ui'
 import { boardAt } from '../lib/board'
 import { canAnalyze } from '../lib/browserAnalysis'
@@ -35,6 +37,15 @@ const total = computed(() => parsed.value?.moves.length ?? 0)
 const cur = computed(() => n.value ?? total.value)
 const board = computed(() => (parsed.value ? boardAt(parsed.value, cur.value) : null))
 const skill = computed(() => (analysis.value ? gameSkill(analysis.value) : null))
+const allGames = useGames()
+const allAnalyses = useAnalyses()
+/** 普段（それより前の直近 20 局の推定の平均）との比較 */
+const usual = computed(() => compareToUsual(props.id, allGames.value ?? [], allAnalyses.value))
+const rangeText = (r: [number, number] | null) => {
+  if (!r) return ''
+  const [a, b] = [formatRankShort(r[0]), formatRankShort(r[1])]
+  return a === b ? `${a}前後` : `${a}〜${b}`
+}
 const evalAt = computed(() => analysis.value?.moves.find((m) => m.moveNumber === cur.value))
 const evalNext = computed(() => analysis.value?.moves.find((m) => m.moveNumber === cur.value + 1))
 const blunders = computed(() => (analysis.value?.moves ?? []).filter((m) => m.loss >= BLUNDER_THRESHOLD).sort((a, b) => b.loss - a.loss).slice(0, 8))
@@ -126,9 +137,13 @@ const OUTCOME: Record<Outcome, string> = { win: '勝ち', loss: '負け', draw: 
         <template v-if="skill && analysis">
           <div class="row" style="align-items: baseline; gap: 16px">
             <div>
-              <div class="muted small">この局の推定棋力</div>
+              <div class="muted small">この局の出来（推定棋力）</div>
               <div style="font-size: 26px; font-weight: bold">
                 {{ formatRank(skill.all.est) }}<span v-if="!skill.reliable" style="font-size: 12px; color: #aaa"> 参考値</span>
+                <span v-if="skill.all.estRange" class="muted" style="font-size: 12px; font-weight: normal" title="1局の手数から見込まれるぶれ幅">（{{ rangeText(skill.all.estRange) }}）</span>
+              </div>
+              <div v-if="usual" class="small" :title="`この対局より前の${usual.count}局の推定の平均と比べています`">
+                普段（{{ formatRank(usual.usual) }}）より <b :style="{ color: usual.diff >= 0.5 ? '#2f8a5b' : usual.diff <= -0.5 ? '#c2473a' : undefined }">{{ formatUsualDiff(usual.diff) }}</b>
               </div>
             </div>
             <div class="small">

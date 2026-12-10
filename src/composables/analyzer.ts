@@ -48,7 +48,7 @@ async function run() {
       if (g && canAnalyze(g)) {
         const a = await analyzeInBrowser(
           g,
-          (req, sym) => evaluateWithKatago(req, sym),
+          (req, sym, policy) => evaluateWithKatago(req, sym, policy),
           (d, t) => {
             analyzer.move = d
             analyzer.moves = t

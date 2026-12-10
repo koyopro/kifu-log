@@ -7,4 +7,9 @@ export interface NetEvaluation {
   blackLead: number
   /** 黒の勝率（0〜1） */
   blackWinrate: number
+  /**
+   * 手番の次の一手の確率（行 → 列の並び + 最後にパス。合計 1）。頼んだときだけ。
+   * 打てない点にも確率が残ることがあるので、使う側で合法手に絞る
+   */
+  policy?: Float32Array
 }

@@ -7,7 +7,8 @@
  * モデルは最初に頼まれたときに 1 回だけ読み込み、以後は使い回す。
  *
  * メッセージ（katagoClient.ts が送る）:
- *   → { type: 'evaluate', id, request, modelUrl, symmetries }   symmetries は対称変換の数（1〜8）
+ *   → { type: 'evaluate', id, request, modelUrl, symmetries, policy }   symmetries は対称変換の数（1〜8）。
+ *       policy なら次の一手の確率（候補手）も返す
  *   ← { type: 'progress', loaded, total }   モデルと wasm の読み込みの進み具合（バイト。2 つの合計）
  *   ← { type: 'result', id, evaluation }
  *   ← { type: 'error', id, message }
@@ -42,7 +43,12 @@ export type WorkerRequest = {
   request: FeatureRequest
   modelUrl: string
   symmetries: number
+  policy?: boolean
 }
+
+/** 形勢判断・評価値グラフに要る出力（policy は候補手を頼まれたときだけ計算させる） */
+const VALUE_OUTPUTS = ['value', 'score', 'ownership']
+const POLICY_OUTPUTS = [...VALUE_OUTPUTS, 'policy', 'policy_pass']
 
 let session: Promise<ort.InferenceSession> | null = null
 
@@ -97,26 +103,45 @@ function getSession(modelUrl: string): Promise<ort.InferenceSession> {
   return session
 }
 
+/** policy [N, C, H*W] / policy_pass [N, C] から、手番の次の一手（チャンネル 0）だけを取り出す */
+function policyOutputs(policy: ort.Tensor, pass: ort.Tensor) {
+  const [n, c, hw] = policy.dims.map(Number)
+  const pc = Number(pass.dims[1])
+  const src = policy.data as Float32Array
+  const srcPass = pass.data as Float32Array
+  const out = new Float32Array(n * hw)
+  const outPass = new Float32Array(n)
+  for (let b = 0; b < n; b++) {
+    out.set(src.subarray(b * c * hw, b * c * hw + hw), b * hw)
+    outPass[b] = srcPass[b * pc]
+  }
+  return { policy: out, policyPass: outPass }
+}
+
 self.onmessage = async (e: MessageEvent<WorkerRequest>) => {
   const msg = e.data
   if (msg.type !== 'evaluate') return
   try {
     const s = await getSession(msg.modelUrl)
-    const run: RunNetwork = async (spatial, spatialDims, global, globalDims) => {
+    const run: RunNetwork = async (spatial, spatialDims, global, globalDims, withPolicy) => {
+      if (withPolicy && !s.outputNames.includes('policy')) throw new Error('このモデルには候補手（policy）の出力がありません')
       const out = await s.run({
         spatial: new ort.Tensor('float32', spatial, spatialDims),
         global: new ort.Tensor('float32', global, globalDims),
-      })
+      }, withPolicy ? POLICY_OUTPUTS : VALUE_OUTPUTS)
       const score = out.score
       return {
         value: out.value.data as Float32Array,
         score: score.data as Float32Array,
         ownership: out.ownership.data as Float32Array,
         scoreStride: Number(score.dims[1]),
+        ...(withPolicy ? policyOutputs(out.policy, out.policy_pass) : {}),
       }
     }
-    const evaluation = await evaluatePosition(msg.request, run, msg.symmetries)
-    self.postMessage({ type: 'result', id: msg.id, evaluation }, [evaluation.ownership.buffer])
+    const evaluation = await evaluatePosition(msg.request, run, msg.symmetries, msg.policy)
+    const transfer: Transferable[] = [evaluation.ownership.buffer]
+    if (evaluation.policy) transfer.push(evaluation.policy.buffer)
+    self.postMessage({ type: 'result', id: msg.id, evaluation }, transfer)
   } catch (err) {
     self.postMessage({ type: 'error', id: msg.id, message: err instanceof Error ? err.message : String(err) })
   }

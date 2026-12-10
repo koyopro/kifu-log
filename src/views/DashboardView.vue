@@ -17,6 +17,8 @@ import { applyFilter } from '../lib/filter'
 import { formatRank, formatRankShort } from '../lib/rank'
 import { gameSkill, PHASE_LABEL } from '../lib/skill'
 import {
+  compareToUsual,
+  formatUsualDiff,
   bestWinStreak,
   conditionalWinRates,
   currentStreak,
@@ -133,7 +135,7 @@ const recent = computed(() =>
     .reverse()
     .map((g) => {
       const a = analyses.value.get(g.id)
-      return { g, s: a ? gameSkill(a) : null }
+      return { g, s: a ? gameSkill(a) : null, u: compareToUsual(g.id, games.value, analyses.value) }
     }),
 )
 const opps = computed(() => frequentOpponents(sel.value))
@@ -292,14 +294,19 @@ const bestMonth = computed(() => (best.value.endedAt ? `（${new Date(best.value
             <tr><th></th><th>日時</th><th>サイト</th><th>相手</th><th>手番</th><th>結果</th><th>推定棋力</th><th>手数</th><th>AI解析</th><th>タグ</th></tr>
           </thead>
           <tbody>
-            <tr v-for="{ g, s } in recent" :key="g.id" class="click" @click="$router.push(`/games/${g.id}`)">
+            <tr v-for="{ g, s, u } in recent" :key="g.id" class="click" @click="$router.push(`/games/${g.id}`)">
               <td><MiniBoard :game="g" /></td>
               <td class="muted small">{{ fmtDate(g.playedAt) }}</td>
               <td><SourceTag :source="g.source" /></td>
               <td><b>{{ g.opponentName }}</b> <span class="muted small">{{ formatRankShort(g.opponentRank) }}</span></td>
               <td><StoneLabel :color="g.myColor" /></td>
               <td><ResultBadge :game="g" /></td>
-              <td><b :style="{ opacity: s && !s.reliable ? 0.5 : 1 }">{{ s ? formatRank(s.all.est) : '—' }}</b></td>
+              <td>
+                <b :style="{ opacity: s && !s.reliable ? 0.5 : 1 }">{{ s ? formatRank(s.all.est) : '—' }}</b>
+                <div v-if="u" class="small" :style="{ color: u.diff >= 0.5 ? '#2f8a5b' : u.diff <= -0.5 ? '#c2473a' : '#999' }" title="この対局より前の直近20局の推定の平均と比べて">
+                  普段より{{ formatUsualDiff(u.diff) === '普段どおり' ? ' ±0' : formatUsualDiff(u.diff) }}
+                </div>
+              </td>
               <td>{{ g.moveCount }}</td>
               <td class="muted" style="font-size: 11px">
                 <template v-if="s">📈 悪手 {{ s.all.blunders }}</template>
