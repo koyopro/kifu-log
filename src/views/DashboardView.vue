@@ -15,7 +15,7 @@ import { useAccounts, useAnalyses, useCurrentFilter, useGames, useGlobalIndex } 
 import { ago, fmtDate, pct } from '../composables/ui'
 import { applyFilter } from '../lib/filter'
 import { formatRank, formatRankShort } from '../lib/rank'
-import { formatEst, gameSkill, PHASE_LABEL } from '../lib/skill'
+import { formatEst, gameSkill, MATCH_TOP, PHASE_LABEL } from '../lib/skill'
 import {
   compareToUsual,
   formatUsualDiff,
@@ -62,7 +62,7 @@ const prev20 = computed(() => relPts.value.slice(-2 * MA_WINDOW, -MA_WINDOW))
 const st = (p: SkillPoint) => (phase.value === 'all' ? p.skill!.all : p.skill!.phase[phase.value as Phase])
 const est = (ps: SkillPoint[]) => mean(ps.map((p) => valueOf(p, phase.value)).filter((v): v is number => v != null))
 const avgLoss = (ps: SkillPoint[]) => mean(ps.map((p) => st(p).avgLoss))
-const top3 = (ps: SkillPoint[]) => mean(ps.map((p) => st(p).top3Rate).filter((v): v is number => v != null))
+const top3 = (ps: SkillPoint[]) => mean(ps.map((p) => st(p).matchRate).filter((v): v is number => v != null))
 const summary = computed(() => ({
   e20: est(last20.value),
   ePrev: est(prev20.value),
@@ -244,7 +244,7 @@ const bestMonth = computed(() => (best.value.endedAt ? `（${new Date(best.value
               </div>
             </div>
             <div v-if="summary.t20 != null">
-              <div class="k">AI一致率（上位3手）</div>
+              <div class="k">AI一致率（上位{{ MATCH_TOP }}手）</div>
               <div style="font-size: 18px; font-weight: bold">{{ pct(summary.t20) }}</div>
             </div>
             <div v-if="byTc.length > 1" class="small">

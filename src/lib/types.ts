@@ -56,6 +56,8 @@ export interface MoveEval {
   loss: number
   /** AIの候補上位3手に入っていたか。候補手を出さない評価（policy の無いモデル）では null */
   top3: boolean | null
+  /** 打った手が AI の候補（policy）の何番目だったか（1 = 第一候補）。policy のある解析だけ */
+  order?: number
   /** 打った手の座標 (SGF形式 "pd" など、パスは "") */
   played: string
   /** AIの最善手 */

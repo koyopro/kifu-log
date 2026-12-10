@@ -42,7 +42,7 @@ export function computeMoveEvals(
       top3: before.next ? before.next.order <= 3 : before.candidates.length ? before.candidates.slice(0, 3).includes(m.coord) : null,
       played: m.coord,
       best: before.candidates[0] ?? '',
-      ...(before.next ? { prior: Math.round(before.next.prior * 10000) / 10000 } : {}),
+      ...(before.next ? { prior: Math.round(before.next.prior * 10000) / 10000, order: before.next.order } : {}),
       ...(Math.abs(before.scoreLeadBlack) >= decidedLead(p.size) ? { decided: true } : {}),
     })
   }

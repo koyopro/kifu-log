@@ -93,6 +93,12 @@ function interp(table: [number, number][], x: number): number {
   return y1 + ((y1 - y0) * (x - x1)) / (x1 - x0)
 }
 
+/**
+ * AI一致率で「一致」と数える候補の数（上位何手以内か）。
+ * 野狐の棋譜で 1段 84%・5段 87% ほどになり、PlayGo の一致率（2〜3段で 85% 前後）に近い見え方にそろえた（スマート棋譜と同じ）
+ */
+export const MATCH_TOP = 10
+
 /** その段位で期待される上位3手一致率（暫定） */
 export function expectedTop3(rank: number): number {
   return Math.min(0.85, Math.max(0.25, 0.55 + 0.025 * (rank - 1)))
@@ -119,6 +125,11 @@ export interface MoveStats {
   totalLoss: number
   /** 候補手が無い評価では null */
   top3Rate: number | null
+  /**
+   * AI一致率（表示用）: 打った手が AI の候補の上位 MATCH_TOP 手以内に入った割合。
+   * 候補の順位を持たない解析では null
+   */
+  matchRate: number | null
   blunders: number
   est: number | null
   /** est の出し方（AI一致度 / 平均損失） */
@@ -136,11 +147,13 @@ export interface MoveStats {
 
 export function statsOf(moves: MoveEval[], engine: AnalysisEngine, minRated = MIN_RATED_MOVES): MoveStats {
   const n = moves.length
-  if (n === 0) return { n, avgLoss: 0, totalLoss: 0, top3Rate: null, blunders: 0, est: null, basis: 'loss', counted: 0, agreement: null, estRange: null }
+  if (n === 0) return { n, avgLoss: 0, totalLoss: 0, top3Rate: null, matchRate: null, blunders: 0, est: null, basis: 'loss', counted: 0, agreement: null, estRange: null }
   const totalLoss = moves.reduce((t, m) => t + m.loss, 0)
   const avgLoss = totalLoss / n
   const known = moves.filter((m) => m.top3 != null)
   const top3Rate = known.length ? known.filter((m) => m.top3).length / known.length : null
+  const ranked = moves.filter((m) => m.order != null)
+  const matchRate = ranked.length ? ranked.filter((m) => m.order! <= MATCH_TOP).length / ranked.length : null
   const blunders = moves.filter((m) => m.loss >= BLUNDER_THRESHOLD).length
   // AI一致度: 一手目と、勝負がついた後の手は数えない（換算表を作ったときと同じ）
   const withPrior = moves.filter((m) => m.prior != null)
@@ -152,7 +165,7 @@ export function statsOf(moves: MoveEval[], engine: AnalysisEngine, minRated = MI
       const se = k > 1 ? Math.sqrt(logs.reduce((t, x) => t + (x - agreement) ** 2, 0) / (k - 1) / k) : 0
       const rated = k >= minRated
       return {
-        n, avgLoss, totalLoss, top3Rate, blunders,
+        n, avgLoss, totalLoss, top3Rate, matchRate, blunders,
         est: rated ? rankFromAgreement(agreement) : null,
         basis: 'agreement',
         counted: k,
@@ -161,7 +174,7 @@ export function statsOf(moves: MoveEval[], engine: AnalysisEngine, minRated = MI
       }
     }
   }
-  return { n, avgLoss, totalLoss, top3Rate, blunders, est: estimateRank(avgLoss, top3Rate, engine), basis: 'loss', counted: n, agreement: null, estRange: null }
+  return { n, avgLoss, totalLoss, top3Rate, matchRate, blunders, est: estimateRank(avgLoss, top3Rate, engine), basis: 'loss', counted: n, agreement: null, estRange: null }
 }
 
 export interface GameSkill {

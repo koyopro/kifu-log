@@ -15,7 +15,7 @@ import { boardAt } from '../lib/board'
 import { canAnalyze } from '../lib/browserAnalysis'
 import { db, deleteGame, updateGame } from '../lib/db'
 import { formatRank, formatRankShort } from '../lib/rank'
-import { BLUNDER_THRESHOLD, formatEst, gameSkill, MIN_RATED_MOVES, PHASE_LABEL } from '../lib/skill'
+import { BLUNDER_THRESHOLD, formatEst, gameSkill, MATCH_TOP, MIN_RATED_MOVES, PHASE_LABEL } from '../lib/skill'
 import { coordToGtp, parseSgf } from '../lib/sgf'
 import { END_REASON_LABEL, GAME_TYPE_LABEL, RULES_LABEL, TIME_CLASS_LABEL, type GameType, type Outcome, type Phase, type TimeClass } from '../lib/types'
 
@@ -148,7 +148,7 @@ const OUTCOME: Record<Outcome, string> = { win: '勝ち', loss: '負け', draw: 
             </div>
             <div class="small">
               平均損失 <b>{{ skill.all.avgLoss.toFixed(2) }}目</b>/手<br />
-              <template v-if="skill.all.top3Rate != null">AI一致率 <b>{{ Math.round(skill.all.top3Rate * 100) }}%</b> ・ </template>悪手 <b>{{ skill.all.blunders }}</b>
+              <template v-if="skill.all.matchRate != null"><span :title="`打った手が AI の候補の上位${MATCH_TOP}手以内に入っていた割合`">AI一致率 <b>{{ Math.round(skill.all.matchRate * 100) }}%</b></span> ・ </template>悪手 <b>{{ skill.all.blunders }}</b>
             </div>
           </div>
           <table style="margin-top: 8px">

@@ -164,7 +164,16 @@ describe('skill', () => {
     expect(lo).toBeLessThan(s.all.est!)
     expect(hi).toBeGreaterThan(s.all.est!)
     expect(s.all.counted).toBe(90)
+    expect(s.all.matchRate).toBeNull()
     expect(s.reliable).toBe(true)
+  })
+  it('AI一致率は候補の上位10手以内に入った割合', () => {
+    const s = gameSkill({
+      gameId: 'x', engine: 'lite', analyzedAt: '',
+      moves: [1, 3, 10, 11].map((order, i) => ({ moveNumber: i * 2 + 1, loss: 0.5, top3: order <= 3, played: '', best: '', prior: 0.1, order })),
+    })
+    expect(s.all.matchRate).toBe(0.75)
+    expect(s.all.top3Rate).toBe(0.5)
   })
   it('数えた手が50手未満なら判定不能、80手未満なら参考値', () => {
     const game = (k: number) => gameSkill({
