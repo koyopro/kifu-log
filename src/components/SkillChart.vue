@@ -117,7 +117,7 @@ const tip = computed(() => {
     est: formatRank(hv.value),
     phase: props.phase === 'all' ? '' : `（${PHASE_LABEL[props.phase]}）`,
     reliable: hp.value.skill!.reliable,
-    foot: `vs ${g.opponentName} ・ ${g.outcome === 'win' ? '勝ち' : g.outcome === 'loss' ? '負け' : '—'} ・ 平均損失 ${s.avgLoss.toFixed(2)}目/手${s.top3Rate != null ? ` ・ 一致率 ${Math.round(s.top3Rate * 100)}%` : ''}`,
+    foot: `vs ${g.opponentName} ・ ${g.outcome === 'win' ? '勝ち' : g.outcome === 'loss' ? '負け' : '—'} ・ 平均損失 ${s.avgLoss.toFixed(2)}目/手${s.matchRate != null ? ` ・ 一致率 ${Math.round(s.matchRate * 100)}%` : ''}`,
   }
 })
 function band(i: number) {

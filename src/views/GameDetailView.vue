@@ -8,12 +8,14 @@ import SourceTag from '../components/SourceTag.vue'
 import StoneLabel from '../components/StoneLabel.vue'
 import { analyzer, enqueue } from '../composables/analyzer'
 import { useLive } from '../composables/live'
+import { useAnalyses, useGames } from '../composables/data'
+import { compareToUsual, formatUsualDiff } from '../lib/stats'
 import { fmtDate, toast } from '../composables/ui'
 import { boardAt } from '../lib/board'
 import { canAnalyze } from '../lib/browserAnalysis'
 import { db, deleteGame, updateGame } from '../lib/db'
 import { formatRank, formatRankShort } from '../lib/rank'
-import { BLUNDER_THRESHOLD, gameSkill, PHASE_LABEL } from '../lib/skill'
+import { BLUNDER_THRESHOLD, formatEst, gameSkill, MATCH_TOP, MIN_RATED_MOVES, PHASE_LABEL } from '../lib/skill'
 import { coordToGtp, parseSgf } from '../lib/sgf'
 import { END_REASON_LABEL, GAME_TYPE_LABEL, RULES_LABEL, TIME_CLASS_LABEL, type GameType, type Outcome, type Phase, type TimeClass } from '../lib/types'
 
@@ -35,6 +37,15 @@ const total = computed(() => parsed.value?.moves.length ?? 0)
 const cur = computed(() => n.value ?? total.value)
 const board = computed(() => (parsed.value ? boardAt(parsed.value, cur.value) : null))
 const skill = computed(() => (analysis.value ? gameSkill(analysis.value) : null))
+const allGames = useGames()
+const allAnalyses = useAnalyses()
+/** 普段（それより前の直近 20 局の推定の平均）との比較 */
+const usual = computed(() => compareToUsual(props.id, allGames.value ?? [], allAnalyses.value))
+const rangeText = (r: [number, number] | null) => {
+  if (!r) return ''
+  const [a, b] = [formatRankShort(r[0]), formatRankShort(r[1])]
+  return a === b ? `${a}前後` : `${a}〜${b}`
+}
 const evalAt = computed(() => analysis.value?.moves.find((m) => m.moveNumber === cur.value))
 const evalNext = computed(() => analysis.value?.moves.find((m) => m.moveNumber === cur.value + 1))
 const blunders = computed(() => (analysis.value?.moves ?? []).filter((m) => m.loss >= BLUNDER_THRESHOLD).sort((a, b) => b.loss - a.loss).slice(0, 8))
@@ -126,14 +137,18 @@ const OUTCOME: Record<Outcome, string> = { win: '勝ち', loss: '負け', draw: 
         <template v-if="skill && analysis">
           <div class="row" style="align-items: baseline; gap: 16px">
             <div>
-              <div class="muted small">この局の推定棋力</div>
+              <div class="muted small">この局の出来（推定棋力）</div>
               <div style="font-size: 26px; font-weight: bold">
-                {{ formatRank(skill.all.est) }}<span v-if="!skill.reliable" style="font-size: 12px; color: #aaa"> 参考値</span>
+                <span :title="skill.all.est == null && skill.all.basis === 'agreement' ? `数えた手が${skill.all.counted}手で、判定に要る${MIN_RATED_MOVES}手に足りません（一手目と勝負がついた後の手は数えません）` : ''">{{ formatEst(skill.all) }}</span><span v-if="!skill.reliable && skill.all.est != null" style="font-size: 12px; color: #aaa"> 参考値</span>
+                <span v-if="skill.all.estRange" class="muted" style="font-size: 12px; font-weight: normal" title="1局の手数から見込まれるぶれ幅">（{{ rangeText(skill.all.estRange) }}）</span>
+              </div>
+              <div v-if="usual" class="small" :title="`この対局より前の${usual.count}局の推定の平均と比べています`">
+                普段（{{ formatRank(usual.usual) }}）より <b :style="{ color: usual.diff >= 0.5 ? '#2f8a5b' : usual.diff <= -0.5 ? '#c2473a' : undefined }">{{ formatUsualDiff(usual.diff) }}</b>
               </div>
             </div>
             <div class="small">
               平均損失 <b>{{ skill.all.avgLoss.toFixed(2) }}目</b>/手<br />
-              <template v-if="skill.all.top3Rate != null">AI一致率 <b>{{ Math.round(skill.all.top3Rate * 100) }}%</b> ・ </template>悪手 <b>{{ skill.all.blunders }}</b>
+              <template v-if="skill.all.matchRate != null"><span :title="`打った手が AI の候補の上位${MATCH_TOP}手以内に入っていた割合`">AI一致率 <b>{{ Math.round(skill.all.matchRate * 100) }}%</b></span> ・ </template>悪手 <b>{{ skill.all.blunders }}</b>
             </div>
           </div>
           <table style="margin-top: 8px">
@@ -141,7 +156,7 @@ const OUTCOME: Record<Outcome, string> = { win: '勝ち', loss: '負け', draw: 
               <template v-for="p in phases" :key="p">
                 <tr v-if="skill.phase[p].n">
                   <td>{{ PHASE_LABEL[p] }}</td>
-                  <td>{{ formatRank(skill.phase[p].est) }}</td>
+                  <td>{{ formatEst(skill.phase[p]) }}</td>
                   <td class="muted">{{ skill.phase[p].avgLoss.toFixed(2) }}目/手</td>
                   <td class="muted">{{ skill.phase[p].n }}手</td>
                 </tr>

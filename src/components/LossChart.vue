@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useWidth } from '../composables/ui'
-import { BLUNDER_THRESHOLD } from '../lib/skill'
+import { BLUNDER_THRESHOLD, MATCH_TOP } from '../lib/skill'
 import type { MoveEval } from '../lib/types'
 
 const props = defineProps<{ moves: MoveEval[]; total: number; current: number }>()
@@ -12,7 +12,7 @@ const H = 120
 const max = computed(() => Math.max(5, ...props.moves.map((m) => Math.min(30, m.loss))))
 const x = (n: number) => (W.value * (n - 0.5)) / Math.max(1, props.total)
 const bw = computed(() => Math.max(1.5, W.value / Math.max(1, props.total) - 0.5))
-const color = (m: MoveEval) => (m.loss >= BLUNDER_THRESHOLD ? '#c2473a' : m.top3 ? '#2f8a5b' : '#9bb3b6')
+const color = (m: MoveEval) => (m.loss >= BLUNDER_THRESHOLD ? '#c2473a' : (m.order != null ? m.order <= MATCH_TOP : m.top3) ? '#2f8a5b' : '#9bb3b6')
 const thr = computed(() => H - (H * BLUNDER_THRESHOLD) / max.value)
 </script>
 <template>

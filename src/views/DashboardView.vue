@@ -15,8 +15,10 @@ import { useAccounts, useAnalyses, useCurrentFilter, useGames, useGlobalIndex } 
 import { ago, fmtDate, pct } from '../composables/ui'
 import { applyFilter } from '../lib/filter'
 import { formatRank, formatRankShort } from '../lib/rank'
-import { gameSkill, PHASE_LABEL } from '../lib/skill'
+import { formatEst, gameSkill, MATCH_TOP, PHASE_LABEL } from '../lib/skill'
 import {
+  compareToUsual,
+  formatUsualDiff,
   bestWinStreak,
   conditionalWinRates,
   currentStreak,
@@ -60,7 +62,7 @@ const prev20 = computed(() => relPts.value.slice(-2 * MA_WINDOW, -MA_WINDOW))
 const st = (p: SkillPoint) => (phase.value === 'all' ? p.skill!.all : p.skill!.phase[phase.value as Phase])
 const est = (ps: SkillPoint[]) => mean(ps.map((p) => valueOf(p, phase.value)).filter((v): v is number => v != null))
 const avgLoss = (ps: SkillPoint[]) => mean(ps.map((p) => st(p).avgLoss))
-const top3 = (ps: SkillPoint[]) => mean(ps.map((p) => st(p).top3Rate).filter((v): v is number => v != null))
+const top3 = (ps: SkillPoint[]) => mean(ps.map((p) => st(p).matchRate).filter((v): v is number => v != null))
 const summary = computed(() => ({
   e20: est(last20.value),
   ePrev: est(prev20.value),
@@ -133,7 +135,7 @@ const recent = computed(() =>
     .reverse()
     .map((g) => {
       const a = analyses.value.get(g.id)
-      return { g, s: a ? gameSkill(a) : null }
+      return { g, s: a ? gameSkill(a) : null, u: compareToUsual(g.id, games.value, analyses.value) }
     }),
 )
 const opps = computed(() => frequentOpponents(sel.value))
@@ -242,7 +244,7 @@ const bestMonth = computed(() => (best.value.endedAt ? `（${new Date(best.value
               </div>
             </div>
             <div v-if="summary.t20 != null">
-              <div class="k">AI一致率（上位3手）</div>
+              <div class="k">AI一致率（上位{{ MATCH_TOP }}手）</div>
               <div style="font-size: 18px; font-weight: bold">{{ pct(summary.t20) }}</div>
             </div>
             <div v-if="byTc.length > 1" class="small">
@@ -292,14 +294,19 @@ const bestMonth = computed(() => (best.value.endedAt ? `（${new Date(best.value
             <tr><th></th><th>日時</th><th>サイト</th><th>相手</th><th>手番</th><th>結果</th><th>推定棋力</th><th>手数</th><th>AI解析</th><th>タグ</th></tr>
           </thead>
           <tbody>
-            <tr v-for="{ g, s } in recent" :key="g.id" class="click" @click="$router.push(`/games/${g.id}`)">
+            <tr v-for="{ g, s, u } in recent" :key="g.id" class="click" @click="$router.push(`/games/${g.id}`)">
               <td><MiniBoard :game="g" /></td>
               <td class="muted small">{{ fmtDate(g.playedAt) }}</td>
               <td><SourceTag :source="g.source" /></td>
               <td><b>{{ g.opponentName }}</b> <span class="muted small">{{ formatRankShort(g.opponentRank) }}</span></td>
               <td><StoneLabel :color="g.myColor" /></td>
               <td><ResultBadge :game="g" /></td>
-              <td><b :style="{ opacity: s && !s.reliable ? 0.5 : 1 }">{{ s ? formatRank(s.all.est) : '—' }}</b></td>
+              <td>
+                <b :style="{ opacity: s && !s.reliable ? 0.5 : 1 }">{{ s ? formatEst(s.all) : '—' }}</b>
+                <div v-if="u" class="small" :style="{ color: u.diff >= 0.5 ? '#2f8a5b' : u.diff <= -0.5 ? '#c2473a' : '#999' }" title="この対局より前の直近20局の推定の平均と比べて">
+                  普段より{{ formatUsualDiff(u.diff) === '普段どおり' ? ' ±0' : formatUsualDiff(u.diff) }}
+                </div>
+              </td>
               <td>{{ g.moveCount }}</td>
               <td class="muted" style="font-size: 11px">
                 <template v-if="s">📈 悪手 {{ s.all.blunders }}</template>

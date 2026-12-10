@@ -9,6 +9,13 @@ export interface PositionEval {
   scoreLeadBlack: number
   /** AIの候補手（良い順、SGF座標。パスは ""） */
   candidates: string[]
+  /** この局面で実際に打たれた次の手を、AI（policy）が挙げた確率と順位（1 = 第一候補）。policy を出す評価だけ */
+  next?: { prior: number; order: number }
+}
+
+/** これ以上リードしている局面は「勝負がついた」とみなす（19 路で 30 目。小さい盤ほど小さく） */
+export function decidedLead(size: number): number {
+  return Math.max(10, (30 * size) / 19)
 }
 
 /**
@@ -32,9 +39,11 @@ export function computeMoveEvals(
     out.push({
       moveNumber: k + 1,
       loss: Math.round(loss * 100) / 100,
-      top3: before.candidates.length ? before.candidates.slice(0, 3).includes(m.coord) : null,
+      top3: before.next ? before.next.order <= 3 : before.candidates.length ? before.candidates.slice(0, 3).includes(m.coord) : null,
       played: m.coord,
       best: before.candidates[0] ?? '',
+      ...(before.next ? { prior: Math.round(before.next.prior * 10000) / 10000, order: before.next.order } : {}),
+      ...(Math.abs(before.scoreLeadBlack) >= decidedLead(p.size) ? { decided: true } : {}),
     })
   }
   return out

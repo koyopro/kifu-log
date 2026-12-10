@@ -158,3 +158,47 @@ export function phaseLossShare(points: SkillPoint[]): Record<Phase, number> | nu
 export function mean(xs: number[]): number | null {
   return xs.length ? xs.reduce((t, x) => t + x, 0) / xs.length : null
 }
+
+// ── 普段との比較 ───────────────────────────────────────
+
+/** 「普段」とする直近の局数 */
+export const USUAL_WINDOW = 20
+/** 普段の値を出すのに要る最少の局数 */
+export const USUAL_MIN_GAMES = 5
+
+export interface UsualCompare {
+  /** 普段の推定棋力（この対局より前の、推定の出た対局の直近 USUAL_WINDOW 局の平均） */
+  usual: number
+  /** 平均に使った局数 */
+  count: number
+  /** この対局の推定 − 普段（正なら普段より上） */
+  diff: number
+}
+
+/**
+ * この対局の推定棋力を、それより前の対局の推定の平均（普段）と比べる。
+ * games は日付順（useGames の並び）。参考値の局と、推定の出し方（AI一致度 / 平均損失）が違う局は平均に入れない。
+ */
+export function compareToUsual(gameId: string, games: Game[], analyses: Map<string, Analysis>, window = USUAL_WINDOW): UsualCompare | null {
+  const idx = games.findIndex((g) => g.id === gameId)
+  const a = analyses.get(gameId)
+  if (idx < 0 || !a) return null
+  const self = gameSkill(a)
+  if (self.all.est == null) return null
+  const vals: number[] = []
+  for (let i = idx - 1; i >= 0 && vals.length < window; i--) {
+    const b = analyses.get(games[i].id)
+    if (!b) continue
+    const s = gameSkill(b)
+    if (s.reliable && s.all.est != null && s.all.basis === self.all.basis) vals.push(s.all.est)
+  }
+  if (vals.length < USUAL_MIN_GAMES) return null
+  const usual = vals.reduce((t, x) => t + x, 0) / vals.length
+  return { usual, count: vals.length, diff: self.all.est - usual }
+}
+
+/** 「1.3段上」「2.0段下」「普段どおり」（差が 0.5 段未満） */
+export function formatUsualDiff(diff: number): string {
+  if (Math.abs(diff) < 0.5) return '普段どおり'
+  return `${Math.abs(diff).toFixed(1)}段${diff > 0 ? '上' : '下'}`
+}

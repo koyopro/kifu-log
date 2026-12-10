@@ -29,6 +29,10 @@ export interface RawOutputs {
   ownership: Float32Array
   /** score の 1 行の長さ */
   scoreStride: number
+  /** [N, H*W] 各点に打つ logit（policy head のあるモデルで、頼まれたときだけ） */
+  policy?: Float32Array
+  /** [N] パスの logit */
+  policyPass?: Float32Array
 }
 
 export type RunNetwork = (
@@ -36,6 +40,7 @@ export type RunNetwork = (
   spatialDims: [number, number, number, number],
   global: Float32Array,
   globalDims: [number, number],
+  withPolicy?: boolean,
 ) => Promise<RawOutputs>
 
 /** 8 通りの対称変換（bit 1 = 上下反転, 2 = 左右反転, 4 = 転置）で (row, col) を移した先 */
@@ -68,11 +73,15 @@ export function normalizeMoves(moves: readonly FeatureMove[]): FeatureMove[] {
   return out
 }
 
-/** 局面を評価して黒から見た ownership・目数・勝率を返す */
+/**
+ * 局面を評価して黒から見た ownership・目数・勝率を返す。
+ * withPolicy なら次の一手の確率（policy。対称変換ごとに softmax してから平均。KataGo 本体と同じ）も返す。
+ */
 export async function evaluatePosition(
   req: FeatureRequest,
   run: RunNetwork,
   symmetries = 8,
+  withPolicy = false,
 ): Promise<NetEvaluation> {
   const n = req.size
   const area = n * n
@@ -94,7 +103,9 @@ export async function evaluatePosition(
     }
   }
 
-  const out = await run(spatial, [batch, NUM_SPATIAL_FEATURES, n, n], global, [batch, NUM_GLOBAL_FEATURES])
+  const out = await run(spatial, [batch, NUM_SPATIAL_FEATURES, n, n], global, [batch, NUM_GLOBAL_FEATURES], withPolicy)
+  if (withPolicy && (!out.policy || !out.policyPass)) throw new Error('このモデルには候補手（policy）の出力がありません')
+  const policy = withPolicy ? new Float32Array(area + 1) : undefined
 
   // 手番から見た値を平均し、最後に黒から見た値へ直す
   const sign = f.nextPlayer // 黒番なら +1
@@ -117,7 +128,22 @@ export async function evaluatePosition(
         ownership[r * n + c] += Math.tanh(out.ownership[b * area + symmetryIndex(b, r, c, n)])
       }
     }
+    if (policy && out.policy && out.policyPass) {
+      const logits = out.policy.subarray(b * area, (b + 1) * area)
+      const pass = out.policyPass[b]
+      let pmax = pass
+      for (let i = 0; i < area; i++) pmax = Math.max(pmax, logits[i])
+      let psum = Math.exp(pass - pmax)
+      for (let i = 0; i < area; i++) psum += Math.exp(logits[i] - pmax)
+      for (let r = 0; r < n; r++) {
+        for (let c = 0; c < n; c++) {
+          policy[r * n + c] += Math.exp(logits[symmetryIndex(b, r, c, n)] - pmax) / psum
+        }
+      }
+      policy[area] += Math.exp(pass - pmax) / psum
+    }
   }
+  if (policy) for (let i = 0; i <= area; i++) policy[i] /= batch
   for (let i = 0; i < area; i++) ownership[i] = (ownership[i] / batch) * sign
   win /= batch
   loss /= batch
@@ -128,5 +154,6 @@ export async function evaluatePosition(
     ownership,
     blackLead: lead * sign,
     blackWinrate: sign > 0 ? win : loss,
+    ...(policy ? { policy } : {}),
   }
 }

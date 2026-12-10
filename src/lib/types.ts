@@ -56,10 +56,19 @@ export interface MoveEval {
   loss: number
   /** AIの候補上位3手に入っていたか。候補手を出さない評価（policy の無いモデル）では null */
   top3: boolean | null
+  /** 打った手が AI の候補（policy）の何番目だったか（1 = 第一候補）。policy のある解析だけ */
+  order?: number
   /** 打った手の座標 (SGF形式 "pd" など、パスは "") */
   played: string
   /** AIの最善手 */
   best: string
+  /**
+   * 打つ前の局面で、AI（policy）がこの手を次の一手として挙げた確率。
+   * policy を出す評価（ブラウザの軽量評価）だけ。棋力の推定（AI一致度）に使う
+   */
+  prior?: number
+  /** 打つ前の局面で、どちらかが大きくリードしていて勝負がついていたか（棋力の推定から外す） */
+  decided?: boolean
 }
 
 export type AnalysisEngine = 'lite' | 'standard'
